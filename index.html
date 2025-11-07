@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>Hero vs Chor</title>
+<style>
+html,body{
+ margin:0;padding:0;overflow:hidden;
+ background:linear-gradient(#87CEEB,#B0E0E6);
+ height:100%;touch-action:manipulation;
+ font-family:sans-serif;
+}
+canvas{display:block;margin:0 auto;touch-action:none;}
+#loadingScreen,#startScreen,#retryScreen{
+ position:absolute;inset:0;display:flex;flex-direction:column;
+ justify-content:center;align-items:center;text-align:center;
+ color:white;font-size:1.6rem;background:rgba(0,0,0,0.7);
+}
+#loadingScreen{font-size:2rem;}
+button{
+ background:orange;color:white;border:none;border-radius:12px;
+ padding:12px 24px;font-size:1.2rem;margin-top:10px;cursor:pointer;
+}
+#musicToggle{
+ position:absolute;top:15px;right:15px;
+ background:rgba(0,0,0,0.5);color:white;border:2px solid white;
+ border-radius:8px;padding:8px 14px;font-size:1rem;cursor:pointer;z-index:1000;
+}
+iframe{position:absolute;left:-9999px;width:1px;height:1px;border:none;}
+</style>
+</head>
+<body>
+
+<!-- ⏳ Loading -->
+<div id="loadingScreen">Loading game...</div>
+
+<!-- 🎵 BG & Eliminate -->
+<iframe id="bgFrame" allow="autoplay"></iframe>
+<iframe id="eliminateFrame" allow="autoplay"></iframe>
+
+<button id="musicToggle" onclick="toggleMusic()">🔊 Music On</button>
+
+<!-- 🏁 Screens -->
+<div id="startScreen" style="display:none;">
+ <h2>🐦 Hero vs Chor 🐦</h2>
+ <button onclick="startGame()">Play</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="retryScreen" style="display:none;">
+ <div>💀 Chor ne maar diya! 💀</div>
+ <button onclick="retryGame()">Retry</button>
+</div>
+
+<script>
+/* ---------- loading screen ---------- */
+window.addEventListener("load",()=>{
+  setTimeout(()=>{
+    document.getElementById("loadingScreen").style.display="none";
+    document.getElementById("startScreen").style.display="flex";
+  },8000);
+});
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+canvas.width=innerWidth;canvas.height=innerHeight;
+
+const heroImg=new Image();heroImg.src="https://i.supaimg.com/10c96281-2544-4f80-bf70-d2c974622a34.webp";
+const chorImg=new Image();chorImg.src="https://i.supaimg.com/0ea02f47-5674-45d0-bf53-aae22d1d6d8c.jpg";
+const pillarImg=new Image();pillarImg.src="https://i.supaimg.com/1b2c62da-613e-4001-917b-6bcd98f2232a.png";
+const fireImg=new Image();fireImg.src="https://i.supaimg.com/b11ce4ef-42e6-4ffa-bd9d-ea9288571e64.jpg";
+
+let hero,chor,pillars,bullets,gravity=0.5,frame=0,gameOver=false,started=false;
+let musicOn=true;
+
+const bgFrame=document.getElementById("bgFrame");
+const eliminateFrame=document.getElementById("eliminateFrame");
+const musicToggle=document.getElementById("musicToggle");
+
+/* 🔊 single BG sound */
+const bgLink="https://vocaroo.com/embed/18soXArvw9HX?autoplay=1";
+const eliminateURL="https://vocaroo.com/embed/1kTVB0OJceil?autoplay=1";
+
+function playBG(){
+  if(!musicOn||!started)return;
+  bgFrame.src=bgLink;
+}
+function toggleMusic(){
+  if(musicOn){musicOn=false;bgFrame.src="";musicToggle.textContent="🔇 Music Off";}
+  else{musicOn=true;playBG();musicToggle.textContent="🔊 Music On";}
+}
+
+/* ---- Game ---- */
+function resetGame(){
+ hero={x:canvas.width*0.25,y:canvas.height/2,vy:0,size:60};
+ chor={x:canvas.width*0.65,y:canvas.height/2,vy:0,size:60};
+ pillars=[];bullets=[];frame=0;gameOver=false;createPillar();
+}
+function createPillar(){
+ const gap=canvas.height/3.5;
+ const topH=Math.random()*(canvas.height/2);
+ pillars.push({x:canvas.width,top:topH,bottom:topH+gap,width:90});
+}
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle="#87CEEB";ctx.fillRect(0,0,canvas.width,canvas.height);
+ for(let p of pillars){
+   ctx.drawImage(pillarImg,p.x,0,p.width,p.top);
+   ctx.drawImage(pillarImg,p.x,p.bottom,p.width,canvas.height-p.bottom);
+ }
+ for(let b of bullets)ctx.drawImage(fireImg,b.x,b.y,b.size,b.size);
+ ctx.drawImage(heroImg,hero.x,hero.y,hero.size,hero.size);
+ ctx.drawImage(chorImg,chor.x,chor.y,chor.size,chor.size);
+}
+function update(){
+ if(gameOver)return;
+ for(let p of pillars)p.x-=3;
+ if(!pillars.length||pillars[pillars.length-1].x<canvas.width-350)createPillar();
+ pillars=pillars.filter(p=>p.x+p.width>0);
+ hero.vy+=gravity;hero.y+=hero.vy;
+ if(hero.y+hero.size>canvas.height)hero.y=canvas.height-hero.size;
+ if(hero.y<0)hero.y=0;
+ chor.vy+=gravity;chor.y+=chor.vy;
+ if(pillars.length>0){
+   let next=pillars.find(p=>p.x+p.width>chor.x)||pillars[0];
+   if(next){
+     const gapCenter=(next.top+next.bottom)/2;
+     if(chor.y+chor.size/2>gapCenter+25)chor.vy=-7;
+   }
+ }
+ chor.y=Math.max(0,Math.min(chor.y,canvas.height-chor.size));
+ if(frame%120===0)fireBullet();
+ for(let b of bullets){b.x+=b.vx;b.y+=b.vy;}
+ bullets=bullets.filter(b=>b.x>-50&&b.x<canvas.width+50&&b.y>-50&&b.y<canvas.height+50);
+ for(let p of pillars){
+   if(hero.x<p.x+p.width&&hero.x+hero.size>p.x&&(hero.y<p.top||hero.y+hero.size>p.bottom))
+     endGame();
+ }
+ for(let b of bullets){
+   if(hero.x<b.x+b.size&&hero.x+hero.size>b.x&&hero.y<b.y+b.size&&hero.y+hero.size>b.y)
+     endGame();
+ }
+ if(hero.y+hero.size>=canvas.height)endGame();
+ draw();frame++;requestAnimationFrame(update);
+}
+function fireBullet(){
+ const startX=chor.x+chor.size/2,startY=chor.y;
+ const targetX=hero.x+hero.size/2,targetY=hero.y+hero.size/2;
+ const dx=targetX-startX,dy=targetY-startY,dist=Math.sqrt(dx*dx+dy*dy);
+ const speed=5;
+ bullets.push({x:startX,y:startY,vx:(dx/dist)*speed,vy:(dy/dist)*speed,size:30});
+}
+function tap(){
+ if(!started){started=true;playBG();}
+ if(!gameOver&&hero.vy>-4)hero.vy=-9;
+}
+function endGame(){
+ gameOver=true;bgFrame.src="";eliminateFrame.src=eliminateURL;
+ document.getElementById("retryScreen").style.display="flex";
+}
+function retryGame(){
+ document.getElementById("retryScreen").style.display="none";
+ resetGame();if(musicOn)playBG();eliminateFrame.src="";update();
+}
+function startGame(){
+ document.getElementById("startScreen").style.display="none";
+ resetGame();update();
+}
+document.addEventListener("click",tap);
+document.addEventListener("touchstart",tap);
+</script>
+</body>
+</html>
